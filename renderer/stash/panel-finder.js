@@ -12,6 +12,8 @@
 // a row-wide count bounds the whole stash window instead of the panel. A run is a
 // contiguous span of one hue, so it measures the edge itself and is independent of how
 // large the screen is or what else on it happens to be the same colour.
+// A white tab is the one colour without a hue; it is matched as a separate bright-neutral
+// class (see NEUTRAL).
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -21,6 +23,12 @@
   const HUE_BUCKETS = 24;      // 15 degrees each
   const MIN_SAT = 0.25;        // below this it is UI brown/grey, not a tab colour
   const MIN_VAL = 0.20;        // ignore near-black
+  // A tab coloured white has a bright, hueless frame (measured on a 4K delirium tab: a
+  // 221-peak grey line, saturation 0). The dim brown/grey UI never gets this bright, so
+  // bright + desaturated is its own colour class rather than "no colour".
+  const NEUTRAL = HUE_BUCKETS;
+  const NEUTRAL_MIN_VAL = 0.59;
+  const NEUTRAL_MAX_SAT = 0.12;
   const MIN_SIDE = 200;        // a stash panel is never smaller than this in practice
   const EDGE_TOL = 6;          // px slop when matching a top run against a bottom run
   const GAP_TOL = 2;           // a frame line may drop a pixel here and there
@@ -32,7 +40,8 @@
 
   function hueBucket(b, g, r) {
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-    if (!mx || d / mx < MIN_SAT || mx / 255 < MIN_VAL) return -1;
+    if (!mx || mx / 255 < MIN_VAL) return -1;
+    if (d / mx < MIN_SAT) return d / mx < NEUTRAL_MAX_SAT && mx / 255 >= NEUTRAL_MIN_VAL ? NEUTRAL : -1;
     let h;
     if (mx === r) h = 60 * (((g - b) / d) % 6);
     else if (mx === g) h = 60 * ((b - r) / d + 2);

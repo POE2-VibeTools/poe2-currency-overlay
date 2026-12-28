@@ -92,6 +92,12 @@ Reforged position verified live (cx327).
 4. **Resolution:** detection is scale-robust (downsamples the calBox). Reading currently assumes
    the reference resolution (calBox=null→reference box; digit templates are fixed-size). Full
    non-1080 support = the calibration UI + scaling the digit templates (Phase 2, see NEXT UP).
+   **4K exception:** at 4K the count font is rasterised with its own shapes (not the 1080 glyphs
+   x2), so normalising the panel to reference size misread most counts (8 → 81). Panels with
+   scale >= 1.75 are read at native resolution against `digit-templates-hires.json` (cut from a
+   4K capture by `dev/stash-matcher/bake-hires-templates.js`, `geom: 2` scales the reader's pixel
+   constants), with a 0.75 confidence gate that rejects empty-cell art read as "1". 35/35 on the
+   one 4K capture available; re-bake from more 4K captures (lossless PNG ideally) to broaden it.
 5. **Pricing:** `getStashPriceMap`→`fetchFullCatalog` over ALL 17 categories. Everything in these
    tabs is a currency item and prices this way (Drew's rule: it's all one currency feature). Only
    genuinely-unlisted: panther/stoat/hawk idols (untradeable). League `Runes of Aldur`.

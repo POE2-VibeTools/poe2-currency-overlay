@@ -135,7 +135,9 @@
   // 4-connectivity connected components (scipy.ndimage.label default structure).
   // Returns [{ mask:{data,w,h}, x, area }] where mask is cropped to the bbox and
   // x is the component's min-x in strip coords.
-  function components(bin) {
+  // `g` scales the digit-size filter for templates rendered above reference size.
+  function components(bin, g) {
+    g = g || 1;
     const { data, w, h } = bin;
     const lbl = new Int32Array(w * h);
     const stack = [];
@@ -159,7 +161,7 @@
       }
       const bw = xMax - xMin + 1, bh = yMax - yMin + 1;
       // digit-sized: height 7-16, width 1-13, area>=5
-      if (bh >= 7 && bh <= 16 && bw >= 1 && bw <= 13 && area >= 5) {
+      if (bh >= 7 * g && bh <= 16 * g && bw >= 1 && bw <= 13 * g && area >= 5 * g * g) {
         const mask = new Uint8Array(bw * bh);
         for (let yy = yMin; yy <= yMax; yy++)
           for (let xx = xMin; xx <= xMax; xx++)
@@ -193,7 +195,7 @@
       const sub = crop(V, W, H, cx - P.stripWidth, cy - P.up, cx + P.stripWidth, cy + P.dn);
       if (!sub.w || !sub.h) continue;
       const bin = binarize(sub, P.floor);
-      const comps = components(bin);
+      const comps = components(bin, P.geom);
       if (!comps.length || comps.length !== val.length) continue;
       comps.sort((a, b) => a.x - b.x);
       for (let i = 0; i < val.length; i++) {
@@ -283,14 +285,15 @@
 
   const OVERLAP = 0.20; // hardcoded in the Python accept/gap logic
 
-  function overlaps(x, tw, accepted) {
+  function overlaps(x, tw, accepted, slop) {
+    slop = slop || 1;
     for (const a of accepted) {
       const xo = Math.max(0, Math.min(x + tw, a.x + a.tw) - Math.max(x, a.x));
       const minW = Math.min(tw, a.tw);
       // Tolerate <=1px of template-width slop so tightly-kerned digits (e.g. "41"
       // where a wide template's edge grazes the next digit) aren't dropped; real
       // double-detections of one glyph overlap far more than 1px.
-      if (xo > OVERLAP * minW && xo > 1) return true;
+      if (xo > OVERLAP * minW && xo > slop) return true;
     }
     return false;
   }
@@ -341,16 +344,18 @@
 
     if (!cands.length) return { text: '?', conf: 0 };
 
+    const g = P.geom || 1;
     // greedy non-overlapping, highest IoU first
     cands.sort((a, b) => b.score - a.score);
-    const accepted = [];
-    for (const c of cands) if (!overlaps(c.x, c.tw, accepted)) accepted.push(c);
+    let accepted = [];
+    for (const c of cands) if (!overlaps(c.x, c.tw, accepted, g)) accepted.push(c);
 
     // GAP-FILL between and after digits (lower threshold second pass)
     gapFill(bin, templates, accepted, P);
 
     // left-to-right
     accepted.sort((a, b) => a.x - b.x);
+    if (P.maxGlyphGap) accepted = mainCluster(accepted, P.maxGlyphGap);
 
     // POST-FILTER: drop a leading spurious "1" (edge bleed) with no left ink,
     // clustered with another "1".
@@ -360,12 +365,12 @@
       if (c.x === minX && c.ch === '1') {
         let hasLeftInk = false;
         if (c.x > 0) {
-          const x0 = Math.max(0, c.x - 2);
+          const x0 = Math.max(0, c.x - Math.round(2 * g));
           for (let y = 0; y < bin.h && !hasLeftInk; y++)
             for (let x = x0; x < c.x; x++) if (bin.data[y * bin.w + x]) { hasLeftInk = true; break; }
         }
-        if (!hasLeftInk && c.x > 2) {
-          const near = accepted.some(o => o.ch === '1' && o.x !== c.x && Math.abs(o.x - c.x) <= 4);
+        if (!hasLeftInk && c.x > 2 * g) {
+          const near = accepted.some(o => o.ch === '1' && o.x !== c.x && Math.abs(o.x - c.x) <= 4 * g);
           if (near) continue;
         }
       }
@@ -411,7 +416,7 @@
     // handled precisely, by the edge filter in readCellEx, instead of by distrusting
     // every minority reading.
     let best = null;
-    for (const floor of ADAPTIVE_FLOORS) {
+    for (const floor of (P.floors || ADAPTIVE_FLOORS)) {
       const r = readCellEx(V, W, H, cx, cy, templates, floor === P.floor ? P : Object.assign({}, P, { floor }), scale);
       if (!r.text || r.text === '?') continue;
       // Length cap 3 meant a 4-digit read and a 3-digit read carried the SAME length
@@ -437,7 +442,25 @@
     return out;
   }
 
+  // A stack count is one tight run of glyphs. Anything separated from it by more than
+  // `maxGap` px is item art that happened to match (a highlight read as a trailing "1"
+  // turned a count of 8 into 81). Keep the run with the most glyphs; ties go to the
+  // leftmost, since counts are drawn from the cell's top-left corner.
+  function mainCluster(sorted, maxGap) {
+    if (sorted.length < 2) return sorted;
+    const runs = [[sorted[0]]];
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = sorted[i - 1];
+      if (sorted[i].x - (prev.x + prev.tw) > maxGap) runs.push([]);
+      runs[runs.length - 1].push(sorted[i]);
+    }
+    let best = runs[0];
+    for (const r of runs) if (r.length > best.length) best = r;
+    return best;
+  }
+
   function gapFill(bin, templates, accepted, P) {
+    const g = P.geom || 1;
     const sorted = accepted.slice().sort((a, b) => a.x - b.x);
     const stripW = bin.w;
     const gapThresh = Math.max(0.70, P.iouThresh - 0.06);
@@ -459,11 +482,11 @@
     for (let i = 0; i < sorted.length - 1; i++) {
       const gs = sorted[i].x + sorted[i].tw, ge = sorted[i + 1].x;
       const gw = ge - gs;
-      if (gw >= 4 && gw <= 15 && regionInk(gs, ge) > 20) {
+      if (gw >= 4 * g && gw <= 15 * g && regionInk(gs, ge) > 20 * g * g) {
         const region = subStrip(gs, ge);
         const gc = collect(region, templates, gapThresh, P).map(c => ({ ...c, x: gs + c.x }));
         gc.sort((a, b) => b.score - a.score);
-        for (const c of gc) if (!overlaps(c.x, c.tw, accepted)) { accepted.push(c); break; }
+        for (const c of gc) if (!overlaps(c.x, c.tw, accepted, g)) { accepted.push(c); break; }
       }
     }
 
@@ -472,14 +495,14 @@
       const last = sorted[sorted.length - 1];
       const lastEnd = last.x + last.tw;
       const gwA = stripW - lastEnd;
-      if (gwA >= 4 && gwA <= 15) {
+      if (gwA >= 4 * g && gwA <= 15 * g) {
         const ink = regionInk(lastEnd, stripW);
         const density = gwA > 0 ? ink / gwA : 0;
-        if (ink > 120 && density > 12) {
+        if (ink > 120 * g * g && density > 12 * g) {
           const region = subStrip(lastEnd, stripW);
           const gc = collect(region, templates, gapThresh, P).map(c => ({ ...c, x: lastEnd + c.x }));
           gc.sort((a, b) => b.score - a.score);
-          for (const c of gc) if (!overlaps(c.x, c.tw, accepted)) { accepted.push(c); break; }
+          for (const c of gc) if (!overlaps(c.x, c.tw, accepted, g)) { accepted.push(c); break; }
         }
       }
     }
