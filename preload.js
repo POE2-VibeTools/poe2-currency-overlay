@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('api', {
   submitFeedback: (payload) => ipcRenderer.invoke('submit-feedback', payload),
   fetchPrices: (force) => ipcRenderer.invoke('fetch-prices', force),
   fetchCatalog: () => ipcRenderer.invoke('fetch-catalog'),
+  fetchRunePrices: () => ipcRenderer.invoke('fetch-rune-prices'),
   getCxCatalog: () => ipcRenderer.invoke('get-cx-catalog'),
   cxItemPrice: (args) => ipcRenderer.invoke('cx-item-price', args),
   listLeagues: () => ipcRenderer.invoke('list-leagues'),

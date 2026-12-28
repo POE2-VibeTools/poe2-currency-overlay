@@ -2929,6 +2929,7 @@ async function initSettings() {
     config.league = sel.value;
     await window.api.setLeague(sel.value);
     fullCatalog = null;
+    if (window.RuneshapeTab) window.RuneshapeTab.invalidate();
     catalog = {};
     refresh(true);
   });

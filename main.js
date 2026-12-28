@@ -283,10 +283,10 @@ const DEFAULT_CONFIG = {
   // the old league would price against the wrong market with no hint. A change
   // here raises a one-time banner (see league-auto-changed).
   lastAutoLeague: null,
-  lastTab: 'currency',   // tab to reopen on (remembered across restarts): 'currency' | 'items' | 'desec' | 'networth' | 'regex' | 'grandex'
+  lastTab: 'currency',   // tab to reopen on (remembered across restarts): 'currency' | 'items' | 'desec' | 'networth' | 'runeshape' | 'regex' | 'grandex'
   // user's tab-bar order (drag to reorder). Unknown/missing keys fall back to
   // the built-in order, so adding a tab in a future version can't break it.
-  tabOrder: ['currency', 'items', 'desec', 'networth', 'regex', 'grandex'],
+  tabOrder: ['currency', 'items', 'desec', 'networth', 'runeshape', 'regex', 'grandex'],
 
   // fresh installs start empty: the first-run tutorial builds the Exalted bucket
   // hands-on; skipping the tutorial seeds the standard bucket instead (renderer)
@@ -643,6 +643,20 @@ async function fetchFullCatalog() {
     }
   });
   return { league, groups };
+}
+
+async function fetchRunePrices() {
+  const league = await resolveLeague();
+  const [runes, currencies] = await Promise.all([
+    getCategoryItems(league, 'runes'),
+    getCategoryItems(league, 'currency')
+  ]);
+  const divine = currencies.find((item) => item.apiId === 'divine' && item.price > 0);
+  return {
+    league,
+    runes: runes.filter((item) => /\brune\b/i.test(item.text)).sort((a, b) => a.text.localeCompare(b.text, 'en')),
+    divineRate: divine ? divine.price : null
+  };
 }
 
 // ---------- CX-only pricing (currency-exchange feed, no poe2scout listing) ----------
@@ -1384,6 +1398,14 @@ ipcMain.handle('fetch-catalog', async () => {
 
 // CX catalog (apiId -> {text, icon, category}) so the item tab can recognise
 // CX-only currency/fragments by name and route them to the exchange-value view.
+ipcMain.handle('fetch-rune-prices', async () => {
+  try {
+    return await fetchRunePrices();
+  } catch (err) {
+    return { error: err.message };
+  }
+});
+
 ipcMain.handle('get-cx-catalog', () => CX_CATALOG);
 
 // Exchange value (in Exalted) for a CX-market item poe2scout doesn't list.
@@ -3360,7 +3382,7 @@ ipcMain.on('active-tab', (_e, which) => {
   const wasActive = currencyTabActive;
   currencyTabActive = which === 'currency';
   // remember the tab so the app reopens on it next launch
-  if (config && ['currency', 'items', 'desec'].includes(which) && config.lastTab !== which) {
+  if (config && ['currency', 'items', 'desec', 'runeshape'].includes(which) && config.lastTab !== which) {
     config.lastTab = which;
     saveConfig();
   }
