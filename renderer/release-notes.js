@@ -6,6 +6,14 @@
 // each cut; the popup and the history viewer both read from here automatically.
 window.RELEASE_NOTES = [
   {
+    version: '3.0.8',
+    date: '2026-12-28',
+    notes: [
+      "Price Check: fixed missing item artwork for newer item bases.",
+      "English fallback lookups for missing item bases and unique names, based on Willwwest's work.",
+    ],
+  },
+  {
     version: '3.0.7',
     date: '2026-09-18',
     notes: [

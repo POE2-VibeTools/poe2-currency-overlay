@@ -1,3 +1,4 @@
+import gear from "./english-gear.json";
 import fnv1a from "@sindresorhus/fnv1a";
 import type {
   BaseType,
@@ -156,6 +157,24 @@ async function loadItems(language: string) {
     ).arrayBuffer(),
   );
 
+  // English trade names missing from the bundled indexes (issue #9).
+  // Keep indexed records authoritative when the upstream data catches up.
+  const fallback = new Map<string, BaseType[]>();
+  if (language === "en") {
+    for (const [name, category] of Object.entries(gear.items)) {
+      fallback.set("ITEM::" + name, [{
+        namespace: "ITEM", name, refName: name, tags: [], icon: "%NOT_FOUND%",
+        craftable: { category: category as ItemCategory },
+      }]);
+    }
+    for (const [name, bases] of Object.entries(gear.uniques)) {
+      fallback.set("UNIQUE::" + name, bases.map((base): BaseType => ({
+        namespace: "UNIQUE", name, refName: name, tags: [], icon: "%NOT_FOUND%",
+        unique: { base },
+      })));
+    }
+  }
+
   function commonFind(index: Uint32Array, prop: "name" | "refName") {
     return function (
       ns: BaseType["namespace"],
@@ -167,7 +186,7 @@ async function loadItems(language: string) {
         0,
         INDEX_WIDTH,
       );
-      if (start === -1) return undefined;
+      if (start === -1) return fallback.get(ns + "::" + name);
       start = index[start * INDEX_WIDTH + 1];
       const out: BaseType[] = [];
       while (start !== ndjson.length) {
