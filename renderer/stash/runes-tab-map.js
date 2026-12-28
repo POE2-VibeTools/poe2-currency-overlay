@@ -5,10 +5,15 @@
 // Verified 2026-07-26 against a live capture (Runes of Aldur): all owned cells read.
 //
 // Layout:
-//  - BLUE basic runes: 15 types x 3 tier-columns (Lesser | Base | Greater). Perfect
-//    is NOT stocked in this tab. Rows are 3 types wide; down-columns per Drew:
-//      A: desert iron vision robust stone | B: glacial body rebirth adept ward
-//      C: storm mind inspiration resolve charging. (charging has no Lesser tier.)
+//  - BLUE basic runes: 3 tier-columns (Lesser | Base | Greater). Perfect
+//    is NOT stocked in this tab. Rows are 3 types wide; down-columns:
+//      A: desert iron rebirth robust | B: glacial body inspiration adept ward
+//      C: storm mind stone resolve charging.
+//    1.0 (Conquerors of Wraeclast) removed Vision Runes from the game; the tab dropped
+//    their row-3 slots and shifted Rebirth/Inspiration left, pulling Stone up from row 5.
+//    It also added a Lesser Charging Rune (the Lesser slot of the charging group) and a
+//    Masterwork Rune whose slot is not mapped yet (no capture with one stocked).
+//    Identified by icon-matching a 4K capture against the poe2scout rune icons.
 //  - PURPLE named runes: dense 9-col grid, rows y581/646/708 (R6 partial, R7/R8 full).
 //
 // "Hunt" @ (422,581) confirmed by Drew = farruls-rune-of-the-hunt.
@@ -41,15 +46,15 @@
     { cx: 426, cy: 318, apiId: 'lesser-mind-rune' },
     { cx: 489, cy: 318, apiId: 'mind-rune' },
     { cx: 552, cy: 318, apiId: 'greater-mind-rune' },
-    { cx: 34, cy: 381, apiId: 'lesser-vision-rune' },
-    { cx: 97, cy: 381, apiId: 'vision-rune' },
-    { cx: 160, cy: 381, apiId: 'greater-vision-rune' },
-    { cx: 230, cy: 381, apiId: 'lesser-rebirth-rune' },
-    { cx: 293, cy: 381, apiId: 'rebirth-rune' },
-    { cx: 356, cy: 381, apiId: 'greater-rebirth-rune' },
-    { cx: 426, cy: 381, apiId: 'lesser-inspiration-rune' },
-    { cx: 489, cy: 381, apiId: 'inspiration-rune' },
-    { cx: 552, cy: 381, apiId: 'greater-inspiration-rune' },
+    { cx: 34, cy: 381, apiId: 'lesser-rebirth-rune' },
+    { cx: 97, cy: 381, apiId: 'rebirth-rune' },
+    { cx: 160, cy: 381, apiId: 'greater-rebirth-rune' },
+    { cx: 230, cy: 381, apiId: 'lesser-inspiration-rune' },
+    { cx: 293, cy: 381, apiId: 'inspiration-rune' },
+    { cx: 356, cy: 381, apiId: 'greater-inspiration-rune' },
+    { cx: 426, cy: 381, apiId: 'lesser-stone-rune' },
+    { cx: 489, cy: 381, apiId: 'stone-rune' },
+    { cx: 552, cy: 381, apiId: 'greater-stone-rune' },
     { cx: 34, cy: 444, apiId: 'lesser-robust-rune' },
     { cx: 97, cy: 444, apiId: 'robust-rune' },
     { cx: 160, cy: 444, apiId: 'greater-robust-rune' },
@@ -59,12 +64,10 @@
     { cx: 426, cy: 444, apiId: 'lesser-resolve-rune' },
     { cx: 489, cy: 444, apiId: 'resolve-rune' },
     { cx: 552, cy: 444, apiId: 'greater-resolve-rune' },
-    { cx: 34, cy: 506, apiId: 'lesser-stone-rune' },
-    { cx: 97, cy: 506, apiId: 'stone-rune' },
-    { cx: 160, cy: 506, apiId: 'greater-stone-rune' },
     { cx: 230, cy: 506, apiId: 'lesser-ward-rune' },
     { cx: 293, cy: 506, apiId: 'ward-rune' },
     { cx: 356, cy: 506, apiId: 'greater-ward-rune' },
+    { cx: 426, cy: 506, apiId: 'lesser-charging-rune' },
     { cx: 489, cy: 506, apiId: 'charging-rune' },
     { cx: 552, cy: 506, apiId: 'greater-charging-rune' },
     // --- purple named runes ---

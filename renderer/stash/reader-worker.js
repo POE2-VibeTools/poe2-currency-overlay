@@ -29,6 +29,28 @@ const TABS = {
 // multi-rendering bank: the base exemplars plus one set per baked capture, so a digit
 // drawn slightly differently on someone else's machine still has something to match
 const { bank: DIGITS, unmap: UNMAP } = DR.bankFromJSON(require('./digit-templates.json'));
+// 4K renders the count font with its own shapes, not the 1080 glyphs scaled up, so a panel
+// this large is read at native resolution against glyphs cut from a 4K capture. Shrinking
+// it to reference size instead mangled the digits: 8 read 81, 94 read 81, 129 read 12.
+const HIRES_JSON = require('./digit-templates-hires.json');
+const { bank: HIRES_DIGITS, unmap: HIRES_UNMAP } = DR.bankFromJSON(HIRES_JSON);
+const HIRES_MIN_SCALE = 1.75;
+// Empty cells whose art happens to look like a "1" read at 0.55-0.69; real counts read
+// 0.80+ (0.80 = a "48" with art across the 4). Below this a read is art, not a count.
+const HIRES_MIN_CONF = 0.75;
+function hiresParams(P, panelScale) {
+  const g = HIRES_JSON.geom;
+  return Object.assign({}, P, {
+    geom: g,
+    // the slot positions scale with the panel, the glyphs with the font
+    stripWidth: Math.round(P.stripWidth * panelScale), up: Math.round(P.up * panelScale), dn: Math.round(P.dn * panelScale),
+    // wider than reference: descending digits (3,4,5,7,9) sit lower, and a panel box a
+    // few px off vertically otherwise pushes them out of reach
+    dyLo: -5 * g, dyHi: 6 * g,
+    maxGlyphGap: 5 * g,
+    floors: [95, 122, 150, 165],
+  });
+}
 const MIN_SCORE = 0.3; // below this the panel isn't a recognized stash tab
 
 // per-tab OCR params: DEFAULTS with any map.readParams override (e.g. Kalguuran runes
@@ -97,6 +119,7 @@ parentPort.on('message', (msg) => {
     // "160" as "1", while normalising the whole panel first reads the same pixels
     // correctly. Anything left of the old per-cell path would just re-introduce that.
     const scale = box.h / refBox.h;
+    const hires = scale >= HIRES_MIN_SCALE;
     const M = 24; // reference-px margin, so a slot's read strip never sits on the edge
     let V, W2, H2, originX, originY;
     // Threshold 0.15, not 0.005: measured on ground-truthed captures, the COUNT FONT
@@ -108,7 +131,7 @@ parentPort.on('message', (msg) => {
     // normalize path scored garbage and 15/25. Beyond 1.15 nothing is measured, so the
     // normalize path stays for that regime rather than trading a known behaviour for
     // an unknown one.
-    if (Math.abs(scale - 1) > 0.15) {
+    if (!hires && Math.abs(scale - 1) > 0.15) {
       const kx = box.w / refBox.w, ky = box.h / refBox.h;
       W2 = Math.round(refBox.w + 2 * M); H2 = Math.round(refBox.h + 2 * M);
       const norm = DR.resampleRGBA(buf, W, H, box.x - M * kx, box.y - M * ky, (refBox.w + 2 * M) * kx, (refBox.h + 2 * M) * ky, W2, H2);
@@ -119,7 +142,9 @@ parentPort.on('message', (msg) => {
       V = DR.valueChannelDesatMax(buf, W, H); W2 = W; H2 = H;
       originX = 0; originY = 0;
     }
-    const P = paramsFor(map);
+    const P = hires ? hiresParams(paramsFor(map), scale) : paramsFor(map);
+    const bank = hires ? HIRES_DIGITS : DIGITS;
+    const unmap = hires ? HIRES_UNMAP : UNMAP;
     const reads = []; let readCount = 0;
     for (const s of map.STATIC_SLOTS) {
       const pos = (originX || originY)
@@ -127,8 +152,8 @@ parentPort.on('message', (msg) => {
         : TD.scalePos(s.cx, s.cy, refBox, box);
       // adaptive: pick the binarisation threshold per cell rather than trusting one
       // global floor, which only ever suited the capture the templates came from
-      const r = DR.readCellAdaptive(V, W2, H2, pos.cx, pos.cy, DIGITS, P, 1);
-      const raw = r.text === '?' ? '?' : UNMAP(r.text); // alt keys back to digits
+      const r = DR.readCellAdaptive(V, W2, H2, pos.cx, pos.cy, bank, P, 1);
+      const raw = r.text === '?' || (hires && r.conf < HIRES_MIN_CONF) ? '?' : unmap(r.text); // alt keys back to digits
       const conf = r.conf;
       if (raw !== '?') readCount++;
       // pass the measured reliability of this slot through, so the UI can flag the
