@@ -35,7 +35,7 @@ Windows, built with Electron. It reads public data only — no game memory hooks
 
 ### Runeshape (F8, experimental)
 
-- Open the Runeshape Combinations panel in game and press **F8**. The overlay captures the screen, opens the Runeshape tab, and reads the visible results locally using English OCR.
+- Open the Runeshape Combinations panel in game and press **F8**. The overlay captures the screen, opens the Runeshape tab, and reads the visible results locally using English OCR. Only English game text is supported; translations have not yet been implemented.
 - OCR targets the expected results column on the left of the game panel. Its position is based on the game-window height; different window sizes or UI scales may need further adjustment. If the game window cannot be located, the app assumes it fills the captured display and shows a warning.
 - Item prices come from Poe2Scout for the selected league. Each result shows its unit price and quantity-adjusted value. The existing per-category price cache is reused for 45 seconds.
 - Results without an explicit quantity are shown without a total value. Skill and support results are shown when recognized, but may not have a price in the Poe2Scout currency catalog.
