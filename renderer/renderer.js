@@ -1942,6 +1942,15 @@ async function initSettings() {
     if (ok) config.stashHotkey = acc;
     return ok;
   });
+  const runeshapeHkInput = $('runeshape-hotkey-input');
+  if (runeshapeHkInput) bindHotkeyInput(runeshapeHkInput, () => config.runeshapeHotkey || 'F8', async (acc) => {
+    const ok = await window.api.setRuneshapeHotkey(acc);
+    if (ok) {
+      config.runeshapeHotkey = acc;
+      if (window.RuneshapeTab) window.RuneshapeTab.setHotkey(acc);
+    }
+    return ok;
+  });
 
   // ---------- reprice (Settings → Reprice) ----------
   // Reads the price the game already has in the box, applies one arithmetic rule and
@@ -2929,6 +2938,7 @@ async function initSettings() {
     config.league = sel.value;
     await window.api.setLeague(sel.value);
     fullCatalog = null;
+    if (window.RuneshapeTab) window.RuneshapeTab.invalidate();
     catalog = {};
     refresh(true);
   });

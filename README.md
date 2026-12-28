@@ -33,6 +33,15 @@ Windows, built with Electron. It reads public data only — no game memory hooks
 - Pick the mods you'd keep and the worst tier you'd accept; each is weighted by its real spawn chance.
 - It prices your item as it stands and with a hit, autofills consumable costs from live rates, and compares the routes (Preserved / Ancient / Altered) to a per-route EV and a plain verdict.
 
+### Runeshape (F8, experimental)
+
+- Open the Runeshape Combinations panel in game and press **F8**. The overlay captures the screen, opens the Runeshape tab, and reads the visible results locally using English OCR. Only English game text is supported; translations have not yet been implemented.
+- OCR targets the expected results column on the left of the game panel. Its position is based on the game-window height; different window sizes or UI scales may need further adjustment. If the game window cannot be located, the app assumes it fills the captured display and shows a warning.
+- Item prices come from Poe2Scout for the selected league. Each result shows its unit price and quantity-adjusted value. The existing per-category price cache is reused for 45 seconds.
+- Results without an explicit quantity are shown without a total value. Skill and support results are shown when recognized, but may not have a price in the Poe2Scout currency catalog.
+- Check the recognized names and quantities against the game: OCR can miss or misread a line. Highlighted names are approximate matches; unrecognized or unpriced results have no estimated value. The hotkey can be changed in Settings. If only the upper part of the panel could be read, a warning notes that lower rewards may be missing.
+- Expand **Show recognized screen text** to inspect the image actually read by OCR and its text. The image is kept in memory locally until the next scan, not saved to disk or sent to the pricing service.
+
 ## Install
 
 **Most people:** download the installer from the [website](https://poe2-vibetools.github.io/poe2-currency-overlay/) or the [releases page](https://github.com/POE2-VibeTools/poe2-currency-overlay/releases). Windows only. The build is unsigned, so if SmartScreen appears, choose **More info → Run anyway**.

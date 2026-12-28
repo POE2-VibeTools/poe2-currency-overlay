@@ -2770,6 +2770,7 @@
     { key: 'items', id: 'tab-items', closeable: false },
     { key: 'desec', id: 'tab-desecrate', closeable: true },
     { key: 'networth', id: 'tab-networth', closeable: true },
+    { key: 'runeshape', id: 'tab-runeshape', closeable: false },
     { key: 'regex', id: 'tab-regex', closeable: true },
     { key: 'grandex', id: 'tab-grandex', closeable: true },
   ];
@@ -2878,9 +2879,13 @@
       }
     }
   }
-  // networth-ui calls this when a capture fires so the tally is visible even
-  // when the tab is hidden in App Settings
+  // Capture events bring their results into view even when the user was on another tab.
   window.showNetWorthTab = () => setTab('networth');
+  window.showRuneshapeTab = () => {
+    const settings = $('settings');
+    if (settings) settings.classList.add('hidden');
+    setTab('runeshape');
+  };
 
   function setTab(which) {
     if (which === true) which = 'items'; // legacy boolean callers
@@ -2898,12 +2903,14 @@
     $('tab-currency').classList.toggle('active', which === 'currency');
     $('tab-desecrate').classList.toggle('active', which === 'desec');
     const nwTab = $('tab-networth'); if (nwTab) nwTab.classList.toggle('active', which === 'networth');
+    const rsTab = $('tab-runeshape'); if (rsTab) rsTab.classList.toggle('active', which === 'runeshape');
     const rxTab = $('tab-regex'); if (rxTab) rxTab.classList.toggle('active', which === 'regex');
     const gxTab = $('tab-grandex'); if (gxTab) gxTab.classList.toggle('active', which === 'grandex');
     $('item-root').classList.toggle('hidden', which !== 'items');
     $('buckets').classList.toggle('hidden', which !== 'currency');
     $('desecrate-root').classList.toggle('hidden', which !== 'desec');
     const nwRoot = $('networth-root'); if (nwRoot) nwRoot.classList.toggle('hidden', which !== 'networth');
+    const rsRoot = $('runeshape-root'); if (rsRoot) rsRoot.classList.toggle('hidden', which !== 'runeshape');
     const rxRoot = $('regex-root'); if (rxRoot) rxRoot.classList.toggle('hidden', which !== 'regex');
     const gxRoot = $('grandex-root'); if (gxRoot) gxRoot.classList.toggle('hidden', which !== 'grandex');
     applyTabVisibility(which);
@@ -2917,6 +2924,7 @@
     }
     if (which === 'desec' && window.Desecrate) window.Desecrate.render();
     if (which === 'networth' && window.NetWorth) window.NetWorth.render();
+    if (which === 'runeshape' && window.RuneshapeTab) window.RuneshapeTab.render();
     if (which === 'regex' && window.RegexTab) window.RegexTab.render();
     if (which === 'grandex' && window.GrandEx) window.GrandEx.render();
   }
@@ -2927,6 +2935,7 @@
     $('tab-items').addEventListener('click', () => setTab('items'));
     $('tab-desecrate').addEventListener('click', () => setTab('desec'));
     { const t = $('tab-networth'); if (t) t.addEventListener('click', () => setTab('networth')); }
+    { const t = $('tab-runeshape'); if (t) t.addEventListener('click', () => setTab('runeshape')); }
     { const t = $('tab-regex'); if (t) t.addEventListener('click', () => setTab('regex')); }
     { const t = $('tab-grandex'); if (t) t.addEventListener('click', () => setTab('grandex')); }
     wireTabBar(); // drag-to-reorder + the ✕ on closeable tabs
@@ -2940,7 +2949,7 @@
       tabVis.networth = c.showNetWorthTab !== false;
       tabOrder = normalizeOrder(c.tabOrder);
       applyTabOrder();
-      let last = ['currency', 'items', 'desec', 'networth', 'regex', 'grandex'].includes(c.lastTab) ? c.lastTab : 'currency';
+      let last = ['currency', 'items', 'desec', 'networth', 'runeshape', 'regex', 'grandex'].includes(c.lastTab) ? c.lastTab : 'currency';
       // never reopen INTO a hidden tab
       if ((last === 'desec' && !tabVis.desec) || (last === 'regex' && !tabVis.regex) || (last === 'grandex' && !tabVis.grandex) || (last === 'networth' && !tabVis.networth)) last = 'currency';
       setTab(last);

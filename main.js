@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const focusNative = require('./focus-native'); // lazy inside - koffi binds on first use
 const linuxFocus = require('./linux-focus'); // the Linux half: xdotool when present, else "can't tell"
+const { extractOcrLines, priceOutputLines, recognizeRuneshape, resolveRuneshapeCrop } = require('./renderer/runeshape/ocr-matching');
 // Stash net-worth reader runs in a worker (renderer/stash/reader-worker.js); main
 // only does screen capture + pricing. See memory stash-networth-feature.
 
@@ -244,6 +245,7 @@ const DEFAULT_CONFIG = {
   itemHotkey: 'Control+F', // hover an item in game, press this: copies + opens the Items tab; overlay STAYS
   itemHotkeyTemp: 'Control+Alt+F', // same check, but the overlay hides once the mouse visits it and leaves
   stashHotkey: 'F7', // view a currency tab in game, press this: reads + values it into the Net Worth tally
+  runeshapeHotkey: 'F8', // capture and price the visible Runeshape results
   gameWindowMatch: 'Path of Exile 2', // LINUX only: window title xdotool looks for (non-English clients)
   // Language for BOTH the app's own text and the item parser. 'auto' follows the OS
   // locale on first run; anything else is an explicit choice. The parser matters more
@@ -283,10 +285,10 @@ const DEFAULT_CONFIG = {
   // the old league would price against the wrong market with no hint. A change
   // here raises a one-time banner (see league-auto-changed).
   lastAutoLeague: null,
-  lastTab: 'currency',   // tab to reopen on (remembered across restarts): 'currency' | 'items' | 'desec' | 'networth' | 'regex' | 'grandex'
+  lastTab: 'currency',   // tab to reopen on (remembered across restarts): 'currency' | 'items' | 'desec' | 'networth' | 'runeshape' | 'regex' | 'grandex'
   // user's tab-bar order (drag to reorder). Unknown/missing keys fall back to
   // the built-in order, so adding a tab in a future version can't break it.
-  tabOrder: ['currency', 'items', 'desec', 'networth', 'regex', 'grandex'],
+  tabOrder: ['currency', 'items', 'desec', 'networth', 'runeshape', 'regex', 'grandex'],
 
   // fresh installs start empty: the first-run tutorial builds the Exalted bucket
   // hands-on; skipping the tutorial seeds the standard bucket instead (renderer)
@@ -637,12 +639,15 @@ async function fetchFullCatalog() {
     cats.map((c) => getCategoryItems(league, c.apiId))
   );
   const groups = [];
+  const errors = [];
   results.forEach((r, idx) => {
     if (r.status === 'fulfilled' && r.value.length > 0) {
       groups.push({ category: cats[idx].apiId, label: cats[idx].label, items: r.value });
+    } else if (r.status === 'rejected') {
+      errors.push({ category: cats[idx].apiId, error: String(r.reason && r.reason.message || r.reason) });
     }
   });
-  return { league, groups };
+  return { league, groups, errors };
 }
 
 // ---------- CX-only pricing (currency-exchange feed, no poe2scout listing) ----------
@@ -909,15 +914,17 @@ function toggleOverlay(source = 'hotkey') {
   else showOverlay();
 }
 
-
+let registeredRuneshapeHotkey = null;
 function registerHotkey(accelerator) {
   try {
     globalShortcut.unregisterAll();
+    registeredRuneshapeHotkey = null;
     const ok = globalShortcut.register(accelerator, toggleOverlay);
     registerItemHotkey(); // unregisterAll wiped it; always restore alongside
     registerStashHotkey(); // ditto - restore the stash-capture hotkey
     registerSavedRepriceHotkey(); // and the reprice-mode toggle
     registerCommandHotkeys(); // ditto - restore the chat-command binds
+    registerRuneshapeHotkey(); // add the OCR capture bind without displacing user command binds
     if (!ok) throw new Error('register returned false');
     return true;
   } catch (err) {
@@ -1614,19 +1621,16 @@ function repriceDisplay() {
   return screen.getPrimaryDisplay();
 }
 
-async function grabScreen(cw, ch, withDataUrl) {
+async function grabScreen(cw, ch, withDataUrl, targetDisplay) {
   if (process.platform === 'win32') {
+    const display = targetDisplay || repriceDisplay();
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: cw, height: ch } });
-    // Same primary-display pin as the reprice stream. Both paths have to be looking at
-    // the same screen or a region measured by one means nothing to the other.
-    const primaryId = String(repriceDisplay().id);
-    const src = sources.find((s) => s.display_id === primaryId)
-      || sources.find((s) => s.id.startsWith('screen'))
-      || sources[0];
+    const matched = sources.find((s) => s.display_id === String(display.id));
+    const src = matched || sources.find((s) => s.id.startsWith('screen')) || sources[0];
     if (!src) return null;
     const img = src.thumbnail;
     const size = img.getSize();
-    return { bitmap: img.toBitmap(), W: size.width, H: size.height, dataUrl: withDataUrl ? img.toDataURL() : null };
+    return { bitmap: img.toBitmap(), W: size.width, H: size.height, dataUrl: withDataUrl ? img.toDataURL() : null, displayBounds: matched ? display.bounds : null };
   }
   // Linux got the portal path because a GNOME WAYLAND session forces Chromium's PipeWire
   // capturer, where desktopCapturer waits forever on a consent dialog behind the game.
@@ -1694,7 +1698,7 @@ function runReaderWorker(bitmap, W, H, onDetected) {
 // (~200ms) while the READ that follows is 1-2s in a worker. Keeping them welded together
 // meant a second F7 was dropped outright while the first was still reading. Split, so the
 // user can walk tab-to-tab at their own speed and the reads catch up behind them.
-async function grabStashFrame() {
+async function grabStashFrameUnlocked() {
   const wasVisible = win && win.isVisible() && win.getOpacity() > 0;
   try {
     await primeCapture(); // before the veil - see primeCapture
@@ -1704,11 +1708,11 @@ async function grabStashFrame() {
     if (process.platform !== 'win32' && win && !win.isDestroyed()) {
       try { win.webContents.setBackgroundThrottling(false); } catch { }
     }
-    const disp = screen.getPrimaryDisplay();
+    const disp = process.platform === 'win32' ? repriceDisplay() : screen.getPrimaryDisplay();
     const cw = Math.round(disp.size.width * disp.scaleFactor);
     const ch = Math.round(disp.size.height * disp.scaleFactor);
     if (wasVisible) { win.setOpacity(0); if (process.platform !== 'win32') win.hide(); await new Promise((r) => setTimeout(r, 70)); }
-    const shot = await grabScreen(cw, ch, false);
+    const shot = await grabScreen(cw, ch, false, disp);
     return shot || null;
   } finally {
     if (process.platform !== 'win32' && win && !win.isDestroyed()) {
@@ -1716,6 +1720,13 @@ async function grabStashFrame() {
     }
     syncOverlayState(); // whatever happened during the grab, the window matches the flag
   }
+}
+
+let screenCaptureTail = Promise.resolve();
+function grabStashFrame() {
+  const next = screenCaptureTail.then(grabStashFrameUnlocked, grabStashFrameUnlocked);
+  screenCaptureTail = next.then(() => undefined, () => undefined);
+  return next;
 }
 
 async function readStashFrame(shot, onDetected) {
@@ -1814,6 +1825,96 @@ function captureAndBroadcast() {
   pumpGrabs();
 }
 
+let runeshapeCaptureBusy = false;
+let runeshapeOcrWorkerPromise = null;
+
+async function getRuneshapeOcrWorker() {
+  if (!runeshapeOcrWorkerPromise) {
+    runeshapeOcrWorkerPromise = (async () => {
+      const { createWorker } = require('tesseract.js');
+      const dependencyRoot = app.isPackaged
+        ? path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules')
+        : path.join(__dirname, 'node_modules');
+      return createWorker('eng', 1, {
+        workerPath: path.join(dependencyRoot, 'tesseract.js', 'src', 'worker-script', 'node', 'index.js'),
+        corePath: path.join(dependencyRoot, 'tesseract.js-core'),
+        langPath: path.join(dependencyRoot, '@tesseract.js-data', 'eng', '4.0.0_best_int'),
+        gzip: true,
+        cacheMethod: 'none',
+        logger: () => {},
+      }).then(async (worker) => {
+        await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+        return worker;
+      });
+    })().catch((err) => {
+      runeshapeOcrWorkerPromise = null;
+      throw err;
+    });
+  }
+  return runeshapeOcrWorkerPromise;
+}
+
+async function captureRuneshapeAndBroadcast() {
+  if (runeshapeCaptureBusy) return;
+  runeshapeCaptureBusy = true;
+  let captureFinished = false;
+  const startedAt = Date.now();
+  sendToUI('runeshape-capturing');
+  try {
+    const shot = await grabStashFrame();
+    logToggle('runeshape', `capture=${Date.now() - startedAt}ms`);
+    captureFinished = true;
+    if (win && !win.isDestroyed()) showOverlay();
+    if (!shot) throw new Error('Could not capture the screen. Check screen-capture permissions and try again.');
+    const image = nativeImage.createFromBitmap(shot.bitmap, { width: shot.W, height: shot.H });
+    const game = process.platform === 'win32' ? gameRectDip() : null;
+    const { crop, estimated } = resolveRuneshapeCrop(game, shot.displayBounds, shot.W, shot.H);
+    const processingAt = Date.now();
+    const [ocrResult, catalogResult] = await Promise.allSettled([
+      getRuneshapeOcrWorker().then(async (worker) => {
+        const region = image.crop(crop);
+        const input = region.toPNG();
+        const upperInput = region.crop({ x: 0, y: 0, width: crop.width, height: Math.max(1, Math.round(crop.height * 0.45)) }).toPNG();
+        const recognized = await recognizeRuneshape(worker, input, upperInput);
+        return { result: recognized.result, upperOnly: recognized.input === upperInput, preview: `data:image/png;base64,${recognized.input.toString('base64')}` };
+      }).finally(() => logToggle('runeshape', `ocr=${Date.now() - processingAt}ms estimated=${estimated}`)),
+      fetchFullCatalog().finally(() => logToggle('runeshape', `catalog=${Date.now() - processingAt}ms`)),
+    ]);
+    if (ocrResult.status === 'rejected') throw ocrResult.reason;
+    if (catalogResult.status === 'rejected') throw catalogResult.reason;
+    const recognized = ocrResult.value.result;
+    const catalog = catalogResult.value;
+    const data = recognized && recognized.data ? recognized.data : {};
+    const catalogItems = (catalog.groups || []).flatMap((group) => group.items || []);
+    if (!catalogItems.length) throw new Error('The Poe2Scout price catalog is empty. Refresh prices and try again.');
+
+    const matchingAt = Date.now();
+    const rows = priceOutputLines(extractOcrLines(data), catalogItems);
+    logToggle('runeshape', `matching=${Date.now() - matchingAt}ms total=${Date.now() - startedAt}ms`);
+    const currencyGroup = (catalog.groups || []).find((group) => group.category === 'currency');
+    const divine = currencyGroup && currencyGroup.items.find((item) => item.apiId === 'divine' && item.price > 0);
+    sendToUI('runeshape-captured', {
+      ok: true,
+      league: catalog.league,
+      lines: rows,
+      estimatedCrop: estimated,
+      upperOnly: ocrResult.value.upperOnly,
+      divineRate: divine ? divine.price : null,
+      failedCategories: (catalog.errors || []).map((entry) => entry.category),
+      rawText: String(data.text || '').slice(0, 5000),
+      ocrImage: ocrResult.value.preview,
+      width: shot.W,
+      height: shot.H,
+    });
+  } catch (err) {
+    if (!captureFinished && win && !win.isDestroyed()) showOverlay();
+    sendToUI('runeshape-captured', { ok: false, error: String(err && err.message || err) });
+  } finally {
+    runeshapeCaptureBusy = false;
+  }
+}
+
+ipcMain.on('runeshape-capture-start', () => captureRuneshapeAndBroadcast());
 ipcMain.on('stash-capture-start', () => captureAndBroadcast());
 ipcMain.handle('set-stash-dup', (_e, on) => { config.stashDupTabs = !!on; saveConfig(); return true; });
 ipcMain.handle('set-stash-sort', (_e, on) => { config.stashSortLayout = !!on; saveConfig(); return true; });
@@ -2575,6 +2676,29 @@ ipcMain.handle('set-stash-hotkey', (_e, accelerator) => {
   return true;
 });
 
+ipcMain.handle('set-runeshape-hotkey', (_e, accelerator) => {
+  if (!accelerator) return false;
+  const prev = registeredRuneshapeHotkey;
+  if (prev === accelerator) return true;
+  if (prev) globalShortcut.unregister(prev);
+  registeredRuneshapeHotkey = null;
+  let ok = false;
+  try { ok = globalShortcut.register(accelerator, () => captureRuneshapeAndBroadcast()); }
+  catch (err) { console.error(`Failed to register Runeshape hotkey "${accelerator}":`, err.message); }
+  if (!ok) {
+    if (prev) {
+      try {
+        if (globalShortcut.register(prev, () => captureRuneshapeAndBroadcast())) registeredRuneshapeHotkey = prev;
+        else console.error(`Failed to restore Runeshape hotkey "${prev}"`);
+      } catch (err) { console.error(`Failed to restore Runeshape hotkey "${prev}":`, err.message); }
+    }
+    return false;
+  }
+  registeredRuneshapeHotkey = accelerator;
+  config.runeshapeHotkey = accelerator; saveConfig();
+  return true;
+});
+
 // ---------- resolution calibration ----------
 // The user aligns a box to the stash panel's COLORED outer bounding frame (an obvious,
 // per-tab-coloured but fixed-size landmark). We convert that frame rect -> the internal
@@ -3006,6 +3130,17 @@ function registerStashHotkey() {
   }
 }
 
+function registerRuneshapeHotkey() {
+  if (!config || !config.runeshapeHotkey) return;
+  try {
+    const ok = globalShortcut.register(config.runeshapeHotkey, () => captureRuneshapeAndBroadcast());
+    if (ok) registeredRuneshapeHotkey = config.runeshapeHotkey;
+    else console.error(`Runeshape hotkey "${config.runeshapeHotkey}" is already in use`);
+  } catch (err) {
+    console.error(`Failed to register Runeshape hotkey "${config.runeshapeHotkey}":`, err.message);
+  }
+}
+
 // ---------- command hotkeys (safe chat commands) ----------
 // One key = one manually-triggered chat command from a fixed whitelist - the
 // 1:1 press-to-action shape GGG's macro rules allow. Nothing here automates,
@@ -3360,7 +3495,7 @@ ipcMain.on('active-tab', (_e, which) => {
   const wasActive = currencyTabActive;
   currencyTabActive = which === 'currency';
   // remember the tab so the app reopens on it next launch
-  if (config && ['currency', 'items', 'desec'].includes(which) && config.lastTab !== which) {
+  if (config && ['currency', 'items', 'desec', 'runeshape'].includes(which) && config.lastTab !== which) {
     config.lastTab = which;
     saveConfig();
   }
@@ -3592,6 +3727,7 @@ if (!gotLock) {
 
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
+    if (runeshapeOcrWorkerPromise) runeshapeOcrWorkerPromise.then((worker) => worker.terminate()).catch(() => {});
     // release the global keyboard hook, or the process can outlive the window
     if (hookListening && hookMod) { try { hookMod.uIOhook.stop(); } catch {} }
   });
