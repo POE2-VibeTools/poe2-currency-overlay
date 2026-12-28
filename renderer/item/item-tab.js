@@ -166,6 +166,10 @@
 
   // ---------- helpers ----------
   const cleanBrackets = (s) => String(s || '').replace(/\[([^\]|]+)\|([^\]]+)\]/g, '$2').replace(/\[([^\]]+)\]/g, '$1');
+  const usableItemIcon = (icon) => {
+    const value = typeof icon === 'string' ? icon.trim() : '';
+    return value && value !== '%NOT_FOUND%' ? value : null;
+  };
 
   // ---------- quick currency price (exchange-value lookup, not a whisper search) ----------
   // Any tradeable item carries a tradeTag == poe2scout's apiId, so it maps straight
@@ -1046,9 +1050,8 @@
       // level shown was your gear; the search uses gemLevel, never the sum
       gemLevelAugmented,
       gemLevelBonus,
-      // item art from the EE2 base/unique db (null on a db miss - header shows no
-      // icon then) + socket count for the pips overlay
-      icon: (parsed.info && parsed.info.icon) || null,
+      // item art from the EE2 base/unique db, with socket count for the pips overlay
+      icon: usableItemIcon(parsed.info && parsed.info.icon),
       sockets: sockCount,
       // actual quality on the item (null when it has no Quality line) - seeds the
       // header q-range control the same way itemLevel seeds the ilvl one
@@ -1114,10 +1117,12 @@
   // Augmentable Sockets property row it already carries).
   function backfillModel(m) {
     if (!m) return;
-    if (m.icon === undefined && window.EE2 && window.EE2.ready) {
+    if (!usableItemIcon(m.icon) && window.EE2 && window.EE2.ready) {
       const ent = (m.name && window.EE2.itemByRef('UNIQUE', m.name)) || window.EE2.itemByRef('ITEM', m.base);
       const one = Array.isArray(ent) ? ent[0] : ent;
-      m.icon = (one && one.icon) || null;
+      m.icon = usableItemIcon(one && one.icon);
+    } else {
+      m.icon = usableItemIcon(m.icon);
     }
     if (m.sockets == null) {
       const sp = (m.mods || []).find((x) => /^Augmentable Sockets/.test(x.text || ''));
@@ -1962,6 +1967,7 @@
       if (rec.cachedRaw && rec.cachedRaw.raw) {
         // rebuild presentation from the raw cache - always current format
         state.results = buildResults(rec.cachedRaw.raw, rec.cachedRaw.total);
+        backfillItemIconFromListings(rec.cachedRaw.raw);
         // backfill the suggested floor for rows saved before it was cached, so
         // the Recent-searches row reads at a glance next time
         if (rec.floor == null && state.results && state.results.suggested) {
@@ -2007,7 +2013,7 @@
     async onPickUnid(cand) {
       if (!state.item) return;
       state.item.name = cand ? cand.refName : null;
-      if (cand && cand.icon) state.item.icon = cand.icon;
+      if (cand && usableItemIcon(cand.icon)) state.item.icon = usableItemIcon(cand.icon);
       state.notice = null;
       state.stale = false;
       state.results = null;
@@ -2093,13 +2099,13 @@
           // localised name is display only
           name: isUnique ? hit.refName : null,
           type: isUnique ? null : hit.refName,
-          icon: hit.icon || null,
+          icon: usableItemIcon(hit.icon),
           rarity: isUnique ? 'Unique' : null,
           mods: [], props: [],
           itemLevel: null, isGem, gemLevel: null,
           currencyTag,
           currencyName: hit.name || hit.refName || null,
-          currencyIcon: hit.icon || null,
+          currencyIcon: usableItemIcon(hit.icon),
           nameOnly: true, // marks a model with no parsed item behind it
         }
       : {
@@ -2108,7 +2114,7 @@
           base: hit.name,
           name: null,
           type: hit.refName,
-          icon: hit.icon || state.item.icon || null,
+          icon: usableItemIcon(hit.icon) || usableItemIcon(state.item.icon),
         };
     if (fresh) {
       state.itemOriginal = JSON.parse(JSON.stringify(state.item));
@@ -2302,6 +2308,7 @@
       state.searchCtx = { queryId: d.id, ids: d.result || [], loaded: rawAll.length, rawAll, total: d.total, page: PAGE };
       learnRanges(rawAll);
       state.results = buildResults(rawAll, d.total);
+      backfillItemIconFromListings(rawAll);
       pushHistory(rawAll, d.total);
     } catch (err) {
       state.notice = t('itemtab.search.failed', { error: err.message });
@@ -2328,6 +2335,7 @@
       ctx.loaded += next.length;
       learnRanges(res.data || []);
       state.results = buildResults(ctx.rawAll, ctx.total);
+      backfillItemIconFromListings(ctx.rawAll);
     } catch (err) {
       state.notice = t('itemtab.search.load_more_failed', { error: err.message });
     }
@@ -2336,6 +2344,12 @@
     render();
   }
 
+
+  function backfillItemIconFromListings(rawListings) {
+    if (!state.item || usableItemIcon(state.item.icon)) return;
+    const listing = rawListings.find((entry) => usableItemIcon(entry && entry.item && entry.item.icon));
+    if (listing) state.item.icon = usableItemIcon(listing.item.icon);
+  }
 
   // RAW listings -> displayed result groups. History caches the raw API objects and
   // re-runs this on restore, so cached results always render in the CURRENT format
