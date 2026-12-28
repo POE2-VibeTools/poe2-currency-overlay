@@ -64,6 +64,10 @@
                 <div class="kb-field"><input id="item-hotkey-temp-input" class="kb-input" readonly data-i18n-ph="ui.settings.hotkey_placeholder" placeholder="click, then press keys" /><span class="kb-hint" data-i18n="ui.settings.hotkey_rebind_hint">click to rebind</span></div>
               </div>
               <div class="set-field">
+                <label data-i18n="runeshape.hotkey_label" data-i18n-title="runeshape.hotkey_tooltip" title="Capture the open Runeshape results, recognize item names, and show their current prices.">Runeshape capture</label>
+                <div class="kb-field"><input id="runeshape-hotkey-input" class="kb-input" readonly data-i18n-ph="ui.settings.hotkey_placeholder" placeholder="click, then press keys" /><span class="kb-hint" data-i18n="ui.settings.hotkey_rebind_hint">click to rebind</span></div>
+              </div>
+              <div class="set-field">
                 <div class="set-slab"><label data-i18n="ui.settings.ui_scale_label" data-i18n-title="ui.settings.ui_scale_tooltip" title="Zoom the whole overlay up or down (50-200%).">UI scale</label><span id="scale-value" class="scale-value">100%</span></div>
                 <div id="scale-slider" class="cslider"></div>
               </div>
@@ -303,7 +307,7 @@
       <button id="tab-items" class="tab" data-i18n="ui.tabs.pricecheck_label" data-i18n-title="ui.tabs.pricecheck_tooltip" title="Price-check items: hover one in game and press your price-check hotkey (default Ctrl+F)">Price Check</button>
       <button id="tab-desecrate" class="tab" data-i18n="ui.tabs.desecrate_label" data-i18n-title="ui.tabs.desecrate_tooltip" title="Is this item worth Omen of Light + bone rerolling? Load an item from Price Check, or paste one here with Ctrl+V.">Desecrate</button>
       <button id="tab-networth" class="tab" data-i18n="ui.tabs.networth_label" data-i18n-title="ui.tabs.networth_tooltip" title="Value your currency tabs: open a tab in game, click Capture, and it reads the counts and totals what they're worth.">Net Worth</button>
-      <button id="tab-runeshape" class="tab" data-i18n="ui.tabs.runeshape_label" data-i18n-title="ui.tabs.runeshape_tooltip" title="Preview a rune price list (prototype; not live data).">Runeshape</button>
+      <button id="tab-runeshape" class="tab" data-i18n="ui.tabs.runeshape_label" data-i18n-title="ui.tabs.runeshape_tooltip" title="Capture Runeshape results, recognize item names, and view their current prices.">Runeshape</button>
       <button id="tab-regex" class="tab" data-i18n="ui.tabs.regex_label" data-i18n-title="ui.tabs.regex_tooltip" title="Build stash-search regex for waystones and tablets, and keep your saved regexes one click from the clipboard.">Regex</button>
       <button id="tab-grandex" class="tab" data-i18n="ui.tabs.grandex_label" data-i18n-title="ui.tabs.grandex_tooltip" title="Plan your Grand Expedition: track rumors, identify islands, and prep the run.">Grand Expedition</button>
     </nav>

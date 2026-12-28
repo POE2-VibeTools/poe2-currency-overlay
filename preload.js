@@ -29,7 +29,6 @@ contextBridge.exposeInMainWorld('api', {
   submitFeedback: (payload) => ipcRenderer.invoke('submit-feedback', payload),
   fetchPrices: (force) => ipcRenderer.invoke('fetch-prices', force),
   fetchCatalog: () => ipcRenderer.invoke('fetch-catalog'),
-  fetchRunePrices: () => ipcRenderer.invoke('fetch-rune-prices'),
   getCxCatalog: () => ipcRenderer.invoke('get-cx-catalog'),
   cxItemPrice: (args) => ipcRenderer.invoke('cx-item-price', args),
   listLeagues: () => ipcRenderer.invoke('list-leagues'),
@@ -52,6 +51,10 @@ contextBridge.exposeInMainWorld('api', {
   setStashShowMissing: (on) => ipcRenderer.invoke('set-stash-show-missing', on),
   setStashShowConfidence: (on) => ipcRenderer.invoke('set-stash-show-confidence', on),
   setStashHotkey: (accelerator) => ipcRenderer.invoke('set-stash-hotkey', accelerator),
+  setRuneshapeHotkey: (accelerator) => ipcRenderer.invoke('set-runeshape-hotkey', accelerator),
+  runeshapeCaptureStart: () => ipcRenderer.send('runeshape-capture-start'),
+  onRuneshapeCapturing: (cb) => ipcRenderer.on('runeshape-capturing', cb),
+  onRuneshapeCaptured: (cb) => ipcRenderer.on('runeshape-captured', (_e, res) => cb(res)),
   setRepriceHotkey: (accelerator) => ipcRenderer.invoke('set-reprice-hotkey', accelerator),
   setRepriceConfig: (cfg) => ipcRenderer.invoke('set-reprice-config', cfg),
   // the reprice box uses the SAME calibration window as Net Worth - one flow, one

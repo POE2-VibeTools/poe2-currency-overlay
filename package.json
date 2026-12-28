@@ -1,6 +1,6 @@
 {
   "name": "poe2-price-overlay",
-  "version": "3.0.7",
+  "version": "3.1.0",
   "description": "Hotkey-toggled currency price overlay for Path of Exile 2 - live rates, arbitrage signals, 7d trends",
   "main": "main.js",
   "scripts": {
@@ -11,6 +11,7 @@
     "dist": "electron-builder --win nsis",
     "test:stash": "electron scripts/test-stash-reader.js",
     "test:value": "electron scripts/test-stash-value.js",
+    "test:runeshape-ocr": "node scripts/test-runeshape-ocr.js && node scripts/test-runeshape-ui.js",
     "design:check": "node dev/design-system.js",
     "i18n:check": "node scripts/i18n-verify.mjs && node scripts/i18n-check-translation.mjs",
     "i18n:build": "node scripts/i18n-merge.mjs && node scripts/i18n-ground-labels.mjs --write && node scripts/i18n-pseudo.mjs",
@@ -36,6 +37,17 @@
       "renderer/**",
       "app.ico",
       "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/@tesseract.js-data/eng/4.0.0_best_int/**",
+      "node_modules/bmp-js/**",
+      "node_modules/is-url/**",
+      "node_modules/node-fetch/**",
+      "node_modules/regenerator-runtime/**",
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**",
+      "node_modules/wasm-feature-detect/**",
+      "node_modules/zlibjs/**"
     ],
     "win": {
       "target": "nsis",
@@ -82,10 +94,12 @@
   },
   "dependencies": {
     "@sindresorhus/fnv1a": "^3.1.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "dot-prop": "^10.1.0",
     "electron-updater": "^6.8.9",
     "koffi": "^3.1.2",
     "neverthrow": "^8.2.0",
+    "tesseract.js": "^7.0.0",
     "uiohook-napi": "^1.5.5"
   }
 }

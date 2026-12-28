@@ -6,6 +6,14 @@
 // each cut; the popup and the history viewer both read from here automatically.
 window.RELEASE_NOTES = [
   {
+    version: '3.1.0',
+    date: '2026-12-28',
+    notes: [
+      "Runeshape: open the combinations panel and press F8 to scan rewards and see Poe2Scout unit prices and quantity-adjusted values.",
+      "OCR runs locally. Check the results against the game, as recognition and pricing can be incomplete.",
+    ],
+  },
+  {
     version: '3.0.7',
     date: '2026-09-18',
     notes: [

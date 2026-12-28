@@ -2879,9 +2879,13 @@
       }
     }
   }
-  // networth-ui calls this when a capture fires so the tally is visible even
-  // when the tab is hidden in App Settings
+  // Capture events bring their results into view even when the user was on another tab.
   window.showNetWorthTab = () => setTab('networth');
+  window.showRuneshapeTab = () => {
+    const settings = $('settings');
+    if (settings) settings.classList.add('hidden');
+    setTab('runeshape');
+  };
 
   function setTab(which) {
     if (which === true) which = 'items'; // legacy boolean callers
